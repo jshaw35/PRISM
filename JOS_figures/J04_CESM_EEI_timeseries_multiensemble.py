@@ -172,51 +172,56 @@ def plot_ieei_ts_ohc(
     ts_color = colors[1]
     ohc_color = colors[2]
 
+    # ts_ax = ax2
+    # ohc_ax = ax1
+    ts_ax = ax1
+    ohc_ax = ax2
+
     # Plot annual means from individual ensemble mebers (thin, semi-transparent)
     if "ens" in ieei_annual.dims:
         for ens_member in ieei_annual["ens"].values:
             # ax1.plot(ieei_annual[time_dim], ieei_annual.sel(ens=ens_member), color=ieei_color,          
                     #  linestyle="-", linewidth=0.7, alpha=0.5)
-            ax2.plot(ts_annual[time_dim], ts_annual.sel(ens=ens_member), color=ts_color, linestyle="-", 
+            ts_ax.plot(ts_annual[time_dim], ts_annual.sel(ens=ens_member), color=ts_color, linestyle="-", 
                      linewidth=0.7, alpha=0.5)
-            ax1.plot(ohc_annual[time_dim], ohc_annual.sel(ens=ens_member), color=ohc_color, linestyle="-", 
+            ohc_ax.plot(ohc_annual[time_dim], ohc_annual.sel(ens=ens_member), color=ohc_color, linestyle="-", 
                      linewidth=0.7, alpha=0.5)
         # Now convert to the ensemble mean for the next step
-        ieei_decadal = ieei_decadal.mean(dim="ens")
+        # ieei_decadal = ieei_decadal.mean(dim="ens")
         ts_decadal = ts_decadal.mean(dim="ens")
         ohc_decadal = ohc_decadal.mean(dim="ens")
     else:
         # ax1.plot(ieei_annual[time_dim], ieei_annual, color=ieei_color, linestyle="-", 
                     # linewidth=0.7, alpha=0.5)
-        ax2.plot(ts_decadal[time_dim], ts_decadal, color=ts_color, linestyle="-", 
+        ts_ax.plot(ts_decadal[time_dim], ts_decadal, color=ts_color, linestyle="-", 
                     linewidth=0.7, alpha=0.5)
-        ax1.plot(ohc_annual[time_dim], ohc_annual, color=ohc_color, linestyle="-", 
+        ohc_ax.plot(ohc_annual[time_dim], ohc_annual, color=ohc_color, linestyle="-", 
                     linewidth=0.7, alpha=0.5)
 
     # Plot decadal means (thick, solid)
     # ax1.plot(ieei_decadal[time_dim], ieei_decadal, color=ieei_color, linestyle="-", 
                 # linewidth=2.5, alpha=1, label="iEEI (decadal)")
-    ax2.plot(ts_decadal[time_dim], ts_decadal, color=ts_color, linestyle="-", 
+    ts_ax.plot(ts_decadal[time_dim], ts_decadal, color=ts_color, linestyle="-", 
                 linewidth=2.5, alpha=1, label="Surface Temperature (decadal)")
-    ax1.plot(ohc_decadal[time_dim], ohc_decadal, color=ohc_color, linestyle="-", 
+    ohc_ax.plot(ohc_decadal[time_dim], ohc_decadal, color=ohc_color, linestyle="-", 
                 linewidth=2.5, alpha=1, label="OHC (decadal)")
 
-    ax1.set_xlabel("Year", fontsize=fontsize)
     # ax1.text(
     #     -0.15, 0.42, "iEEI,",
     #     transform=ax.transAxes, rotation=90,
     #     ha="center", va="top", fontsize=fontsize, color=ieei_color,
     # )
-    ax1.text(
-        -0.15, 0.43, "OHC [Jm$^{-2}$]",
-        transform=ax.transAxes, rotation=90,
-        ha="center", va="bottom", fontsize=fontsize, color=ohc_color,
-    )
-    # ax1.set_ylabel("iEEI, OHC [Jm$^{-2}$]", fontsize=14)
-    # ax1.tick_params(axis="y")
+    # ax1.text(
+    #     -0.15, 0.43, "OHC [Jm$^{-2}$]",
+    #     transform=ax.transAxes, rotation=90,
+    #     ha="center", va="bottom", fontsize=fontsize, color=ohc_color,
+    # )
+    ohc_ax.tick_params(axis="y", labelcolor=ohc_color)
+    ohc_ax.set_ylabel("OHC [Jm$^{-2}$]", fontsize=fontsize, color=ohc_color)
 
-    ax2.tick_params(axis="y", labelcolor=ts_color)
-    ax2.set_ylabel("Surface Temperature [K]", fontsize=fontsize, color=ts_color)
+    ts_ax.tick_params(axis="y", labelcolor=ts_color)
+    ts_ax.set_ylabel("Surface Temperature [K]", fontsize=fontsize, color=ts_color)
+    ax1.set_xlabel("Year", fontsize=fontsize)
 
     return ax1, ax2
 
