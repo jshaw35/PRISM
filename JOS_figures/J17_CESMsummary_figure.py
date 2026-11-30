@@ -53,7 +53,7 @@ MEMBER_RANGE_COLOR = "#898781"
 
 # Shared limits from J04/J03, so all columns within each row are directly comparable.
 SHARED_LIMITS = {
-    "ax1_lims": (236, 245),
+    "ax1_lims": (235, 247),
     "ax2_lims": (-5, 4),
     "axb1_lims": (285.0, 292.0),
     "axb2_lims": (0.0e9, 5e9),
