@@ -126,12 +126,13 @@ def get_weights_by_month2(
 def compute_decadal2(
     ds,
     center=True,
+    window=10,
 ):
     if "time" in ds.coords:
         ds_annual = weighted_annualmean(ds)
-        ds_decadal = ds_annual.rolling(year=10, min_periods=10, center=center).mean()
+        ds_decadal = ds_annual.rolling(year=window, min_periods=window, center=center).mean()
     elif "year" in ds.coords:
-        ds_decadal = ds.rolling(year=10, min_periods=10, center=center).mean()
+        ds_decadal = ds.rolling(year=window, min_periods=window, center=center).mean()
     return ds_decadal
 
 

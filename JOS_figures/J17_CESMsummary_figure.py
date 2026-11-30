@@ -7,7 +7,6 @@ from copy import deepcopy
 import numpy as np
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 import seaborn as sns
 
@@ -17,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from J15_shared_functions import (
     weighted_annualmean,
-    get_weights_by_month2,
     compute_decadal2,
     load_data_with_configs,
     title_dict,
@@ -150,7 +148,7 @@ fig.subplots_adjust(left=0.08, right=0.90, top=0.94, bottom=0.08)
 axes_top = [fig.add_subplot(gs[0, j]) for j in range(len(FUTURE_CASES))]
 axes_mid = [fig.add_subplot(gs[1, j]) for j in range(len(FUTURE_CASES))]
 axes_bottom = [fig.add_subplot(gs[2, j]) for j in range(len(FUTURE_CASES))]
-cax = fig.add_axes([0.905, 0.12, 0.012, 0.22])
+cax = fig.add_axes([0.905, 0.12, 0.01, 0.22])
 
 top_primary_axes = []
 top_eei_axes = []
@@ -213,13 +211,11 @@ def _plot_stacked_ohc(ax, ohc_annual, color, ylims):
         layer_handles.append(Patch(facecolor=layer_color, label=layer_name))
 
     ax.plot(year, total_vals, color=TOTAL_OHC_COLOR, lw=2.2, zorder=4)
-    # handles = [Line2D([], [], color=TOTAL_OHC_COLOR, lw=2.2, label="Total OHC")]
     handles = []
     if has_ens:
         for stat in ("min", "max"):
             stat_vals = np.asarray(getattr(total_da, stat)(dim="ens").values, dtype=float)
             ax.plot(year, stat_vals, color=MEMBER_RANGE_COLOR, lw=0.8, zorder=3)
-        # handles.append(Line2D([], [], color=MEMBER_RANGE_COLOR, lw=0.8, label="Total, member min–max"))
 
     ax.axhline(0, color="grey", linestyle="--", linewidth=1, zorder=2)
     ax.set_ylim(*ylims)
