@@ -1,9 +1,12 @@
-"""Annual zonal TOA radiative fluxes (ASR, OLR, EEI, iEEI) in latitude bands for SSP2-4.5, ARISE-1.5 and ARISE-1.0.
+"""Annual zonal TOA radiative fluxes (ASR, OLR, EEI, iEEI) in latitude bands for SSP2-4.5, ARISE-1.5 and ARISE-1.0
+(and, for baselines, CMIP6-historical-WACCM).
 
 Usage:
-    python zonal_toa_fluxes.py [--start 2035] [--end 2069] [--band-width 5] [--out PATH] [--workers N]
+    python zonal_toa_fluxes.py [--start 2035] [--end 2069] [--conditions SSP2-4.5 ARISE-1.5 ARISE-1.0]
+                               [--band-width 5] [--out PATH] [--workers N]
 
-Reads monthly lat x lon FSNT (ASR) and FLNT (OLR) for members 001-010 of each condition, and writes one NetCDF file
+Reads monthly lat x lon FSNT (ASR) and FLNT (OLR) for the members of each condition (001-010; 001-003 for
+Historical, which ends in December 2014), and writes one NetCDF file
 with dims (condition, member, year, lat), lat being the band centers, for zonal_means.ipynb. The notebook only has to
 reduce the annual values over 2035-2069: sum iEEI_* over year for the period total, and average the other variables
 over year for the period mean (noleap years all have 365 days, so the mean of the annual means is the period mean).
@@ -39,15 +42,20 @@ CONDITIONS = {  # display name (as in zonal_means.ipynb): (data root, experiment
                   "b.e21.BW.f09_g17.SSP245-TSMLT-GAUSS-DEFAULT"),
     "ARISE-1.0": ("/glade/work/jonahshaw/PRISM_data/ARISE-1.0/",
                   "b.e21.BW.f09_g17.SSP245-TSMLT-GAUSS-LOWER-0.5"),
+    "Historical": ("/glade/campaign/collections/cmip/CMIP6/timeseries-cmip6/",  # 1850-2014 only
+                   "b.e21.BWHIST.f09_g17.CMIP6-historical-WACCM"),
 }
-MEMBERS = [f"{i:03d}" for i in range(1, 11)]  # the members ohc_cases.load_experiments keeps for all three conditions
+DEFAULT_CONDITIONS = ["SSP2-4.5", "ARISE-1.5", "ARISE-1.0"]
+# The members ohc_cases.load_experiments keeps for each condition (the OHC uses the same ones).
+MEMBERS = {c: [f"{i:03d}" for i in range(1, 11)] for c in DEFAULT_CONDITIONS}
+MEMBERS["Historical"] = ["001", "002", "003"]
 VARS = {"ASR": "FSNT", "OLR": "FLNT"}
 
 CAM_EARTH_RADIUS_M = 6.37122e6
 EARTH_AREA_M2 = 4.0 * np.pi * CAM_EARTH_RADIUS_M**2
 DAYS_IN_MONTH = np.array([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], dtype=float)  # noleap
 SECONDS_PER_YEAR = DAYS_IN_MONTH.sum() * 86400.0
-DEFAULT_OUT = "/glade/work/wkamp/GEO/PRISM/PRISM/OHC_levels/data/zonal_toa_fluxes_annual_{start}-{end}.nc"
+DEFAULT_OUT = "/glade/work/wkamp/GEO/PRISM/PRISM/OHC_levels/data/zonal_toa_fluxes_annual_{tag}{start}-{end}.nc"
 
 
 def case_files(condition, member, var):
@@ -156,11 +164,11 @@ def process_member(job):
     return condition, member, banded, lat_ref, gw_ref
 
 
-def main(start, end, band_width, out_path, workers):
+def main(start, end, band_width, out_path, workers, conditions=DEFAULT_CONDITIONS):
     edges = np.arange(-90.0, 90.0 + band_width / 2, band_width)
     if not np.isclose(edges[-1], 90.0):
         raise ValueError(f"band width {band_width} doesn't divide 180")
-    jobs = [(c, m, start, end, edges) for c in CONDITIONS for m in MEMBERS]
+    jobs = [(c, m, start, end, edges) for c in conditions for m in MEMBERS[c]]
     print(f"Processing {len(jobs)} members with {workers} workers", flush=True)
     with ProcessPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(process_member, jobs))
@@ -175,17 +183,18 @@ def main(start, end, band_width, out_path, workers):
     if not np.allclose(band_area, exact_area, rtol=1e-9):
         raise ValueError("band areas differ from the exact spherical band areas")
 
-    conds, years = list(CONDITIONS), np.arange(start, end + 1)
-    shape = (len(conds), len(MEMBERS), years.size, n_bands)
+    conds, years = list(conditions), np.arange(start, end + 1)
+    members = sorted({m for c in conds for m in MEMBERS[c]})  # conditions with fewer members are NaN-padded
+    shape = (len(conds), len(members), years.size, n_bands)
     total = {name: np.full(shape, np.nan) for name in VARS}
     for c, m, banded, _, _ in results:
         for name, v in banded.items():
-            total[name][conds.index(c), MEMBERS.index(m)] = v
+            total[name][conds.index(c), members.index(m)] = v
     total["EEI"] = total["ASR"] - total["OLR"]
 
     dims = ("condition", "member", "year", "lat")
     coords = {
-        "condition": conds, "member": MEMBERS, "year": years, "lat": 0.5 * (edges[:-1] + edges[1:]),
+        "condition": conds, "member": members, "year": years, "lat": 0.5 * (edges[:-1] + edges[1:]),
         "lat_bnds": (("lat", "bnds"), np.stack([edges[:-1], edges[1:]], axis=-1)),
         "band_area_m2": ("lat", band_area, dict(units="m2", long_name="Area of the latitude band (land + ocean)")),
     }
@@ -207,7 +216,7 @@ def main(start, end, band_width, out_path, workers):
     ds["year"].attrs = dict(long_name="calendar year (noleap)")
     ds.attrs = dict(
         title="Annual zonal TOA radiative fluxes in latitude bands",
-        cases="; ".join(f"{c}: {e}.<member> under {r}" for c, (r, e) in CONDITIONS.items()),
+        cases="; ".join(f"{c}: {CONDITIONS[c][1]}.<{','.join(MEMBERS[c])}> under {CONDITIONS[c][0]}" for c in conds),
         lat_edges=edges,
         banding=("conservative: CAM rows split between bands by area overlap (uniform value within a row assumed); "
                  "band_area_m2 equals the exact spherical band area"),
@@ -230,9 +239,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--start", type=int, default=2035)
     parser.add_argument("--end", type=int, default=2069)
+    parser.add_argument("--conditions", nargs="+", default=DEFAULT_CONDITIONS, choices=list(CONDITIONS))
     parser.add_argument("--band-width", type=float, default=5.0)
     parser.add_argument("--out", default=None)
     parser.add_argument("--workers", type=int, default=int(os.environ.get("NCPUS", 1)))
     args = parser.parse_args()
-    out = args.out or DEFAULT_OUT.format(start=args.start, end=args.end)
-    main(args.start, args.end, args.band_width, out, args.workers)
+    tag = "" if args.conditions == DEFAULT_CONDITIONS else "_".join(args.conditions) + "_"
+    out = args.out or DEFAULT_OUT.format(tag=tag, start=args.start, end=args.end)
+    main(args.start, args.end, args.band_width, out, args.workers, args.conditions)

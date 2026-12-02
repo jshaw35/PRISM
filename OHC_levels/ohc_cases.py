@@ -615,6 +615,38 @@ def load_zonal_toa(path=ZONAL_TOA_PATH):
     return ds
 
 
+DATA_DIR = "/glade/work/wkamp/GEO/PRISM/PRISM/OHC_levels/data/"
+ZONAL_OHC_PATH = DATA_DIR + "zonal_ohc_periods.nc"
+
+
+def zonal_toa_path(condition, years):
+    """File zonal_toa_fluxes.py writes for one condition over years (first, last), e.g. a baseline."""
+    return f"{DATA_DIR}zonal_toa_fluxes_annual_{condition}_{years[0]}-{years[1]}.nc"
+
+
+def load_zonal_ohc(path=ZONAL_OHC_PATH):
+    """Period-mean OHC per latitude band from zonal_ohc_periods.py, dims (period, member, ohc_depth, lat) [J]."""
+    return xr.load_dataset(path)
+
+
+def zonal_ohc_period(ds, condition, years, var="OHC_band_total"):
+    """One period of load_zonal_ohc: `var` for `condition` averaged over years (first, last), with only the members
+    that period has. OHC_band_total -> (member, ohc_depth, lat) with coord ocean_area_m2 and attr lat_edges, as
+    plot_zonal_layer_grid expects; OHC_global_total -> (member, ohc_depth)."""
+    hit = np.flatnonzero((ds["condition"].values == condition) & (ds["first_year"].values == years[0])
+                         & (ds["last_year"].values == years[1]))
+    if hit.size != 1:
+        raise KeyError(f"{condition} {years[0]}–{years[1]} is not in the zonal OHC file (it has "
+                       f"{list(ds['period'].values)}); add it to DEFAULT_PERIODS in zonal_ohc_periods.py and rerun "
+                       "zonal_anomaly_inputs.pbs")
+    da = ds[var].isel(period=hit[0])
+    da = da.isel(member=da.notnull().all([d for d in da.dims if d != "member"]).values)
+    da = da.drop_vars(["period", "condition", "first_year", "last_year"])
+    da.attrs = dict(da.attrs, lat_edges=np.asarray(ds.attrs["lat_edges"]), condition=condition,
+                    years=f"{years[0]}–{years[1]}")
+    return da
+
+
 def plot_zonal_flux_grid(fig, axes, items, edges, xlabel, color, note, total_label):
     """Single-variable counterpart of plot_zonal_layer_grid: one panel per condition, latitude on y, the band value
     on x as a filled bar (member mean) with a black step outline, thin gray outlines for the members' min-max, and
@@ -659,32 +691,45 @@ def plot_zonal_flux_grid(fig, axes, items, edges, xlabel, color, note, total_lab
 
 
 def plot_zonal_flux_comparison(fig, axes, panels, edges, colors, note_label, notes=True, grid=True, zero_line="auto",
-                               lw=1.6, fontsize=None, suptitle=None):
-    """Conditions overlaid: one panel per variable, latitude on y, and for every condition its ensemble-mean band
-    value as an unfilled step outline in the condition's color. Each panel's note lists every condition's global
-    value in the same color, placed where it covers the fewest lines, on a background that hides lines behind it. Panels share the latitude axis; each variable
-    keeps its own x axis.
+                               lw=1.6, fontsize=None, suptitle=None, profile="steps", lat_lines=None):
+    """Conditions overlaid: one panel per variable (axes may be a grid, filled row by row), latitude on y, and for
+    every condition its ensemble-mean band value as an unfilled step outline (or a line through the band midpoints)
+    in the condition's color. Each panel's note lists every condition's global value in the same color, placed where
+    it covers the fewest lines, on a background that hides lines behind it. Panels share the latitude axis; each
+    variable keeps its own x axis.
     panels: [(title, xlabel, {condition: da (member, lat) already in plot units}, note format e.g. "{:+.2f} PW",
               {condition: note value}), ...];
-    colors: {condition: color}, also the legend order; note_label: heading of the note, e.g. "global total".
+    colors: {condition: color}, also the legend order; note_label: heading of the note, e.g. "global total", or a
+    list with one heading per panel.
     notes: False leaves out the global-value notes. grid: False removes the grid lines. zero_line: "auto" draws the
     x = 0 line (and so includes zero) only when the values change sign, True always, False never. lw: condition line
     width. fontsize: size of every text except the panel titles -- tick labels, axis labels, notes, legend and
-    suptitle (None keeps the defaults). suptitle: optional figure title."""
+    suptitle (None keeps the defaults). suptitle: optional figure title. profile: "steps" draws each band as a
+    step, "midpoints" a straight line joining the band values at the band-center latitudes (it ends at the outermost
+    band centers, e.g. 87.5°S/N, not at the poles). lat_lines: latitudes [°] to mark with thin horizontal lines,
+    e.g. (-60, -30, 0, 30, 60); None for none."""
     from matplotlib.lines import Line2D
     from matplotlib.ticker import MaxNLocator
 
     edges = np.asarray(edges)
     flat = np.ravel(axes)
     note_size, legend_size = (fontsize, fontsize) if fontsize else (8.5, 9)
-    for ax, (title, xlabel, values, note, note_values) in zip(flat, panels):
+    note_labels = [note_label] * len(panels) if isinstance(note_label, str) else list(note_label)
+    for ax, (title, xlabel, values, note, note_values), note_label in zip(flat, panels, note_labels):
         lines = []
         for name, color in colors.items():
             mean = values[name].mean("member").values
             lines.append(mean)
-            ax.stairs(mean, edges, orientation="horizontal", baseline=None, color=color, lw=lw)
+            if profile == "steps":
+                ax.stairs(mean, edges, orientation="horizontal", baseline=None, color=color, lw=lw)
+            elif profile == "midpoints":
+                ax.plot(mean, 0.5 * (edges[:-1] + edges[1:]), color=color, lw=lw)
+            else:
+                raise ValueError(f"profile must be 'steps' or 'midpoints', not {profile!r}")
         if zero_line is True or (zero_line == "auto" and np.nanmin(lines) < 0 < np.nanmax(lines)):
             ax.axvline(0, color=AXIS, lw=0.8)
+        for lat in lat_lines or ():
+            ax.axhline(lat, color=AXIS, lw=0.8, zorder=1)
         if notes:
             handles = [Line2D([], [], color=c, label=f"{name}  {note.format(note_values[name])}")
                        for name, c in colors.items()]
@@ -704,8 +749,9 @@ def plot_zonal_flux_comparison(fig, axes, panels, edges, colors, note_label, not
     ticks = np.arange(-90, 91, 30)
     flat[0].set_ylim(edges[0], edges[-1])
     flat[0].set_yticks(ticks, [_lat_label(t) for t in ticks])
-    for ax in flat[1:len(panels)]:
-        ax.set_ylabel("")
+    for ax in flat[:len(panels)]:
+        if not ax.get_subplotspec().is_first_col():  # "Latitude" only on the left column of each row
+            ax.set_ylabel("")
     n = {values[name].sizes["member"] for _, _, values, _, _ in panels for name in colors}
     runs = f"mean of {n.pop()} members" if len(n) == 1 else "ensemble mean"
     handles = [Line2D([], [], color=c, lw=lw, label=f"{name} ({runs})") for name, c in colors.items()]

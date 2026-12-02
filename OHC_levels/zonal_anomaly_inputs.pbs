@@ -1,0 +1,28 @@
+#!/bin/bash -l
+#PBS -N zonal_anomaly_inputs
+#PBS -A UCUB0207
+#PBS -l select=1:ncpus=8:mem=64GB
+#PBS -l walltime=00:10:00
+#PBS -q casper
+#PBS -j oe
+#PBS -o /glade/work/wkamp/GEO/PRISM/PRISM/OHC_levels/zonal_anomaly_inputs.log
+
+# Inputs for the anomalies in zonal_means.ipynb (sections 1, 2 and 6): each condition's 2050-2069 mean minus a
+# baseline ensemble mean, SSP2-4.5 2015-2034 by default and CMIP6-historical-WACCM 1995-2014 as the alternate.
+#   1. zonal_ohc_periods.py -> data/zonal_ohc_periods.nc: period-mean OHC per 5-degree band for SSP2-4.5, ARISE-1.5
+#      and ARISE-1.0 over 2050-2069, SSP2-4.5 over 2015-2034 and Historical over 1995-2014 (reads ~40 GB of monthly
+#      3-D OHC, hence the job).
+#   2. zonal_toa_fluxes.py for the two baselines -> data/zonal_toa_fluxes_annual_SSP2-4.5_2015-2034.nc and
+#      data/zonal_toa_fluxes_annual_Historical_1995-2014.nc. The conditions' 2050-2069 fluxes come from the existing
+#      data/zonal_toa_fluxes_annual_2035-2069.nc, which this job leaves alone.
+#
+# Submit with:  qsub /glade/work/wkamp/GEO/PRISM/PRISM/OHC_levels/zonal_anomaly_inputs.pbs
+
+module load conda
+conda activate /glade/work/wkamp/conda-envs/wk_MHWs
+set -e
+
+cd /glade/work/wkamp/GEO/PRISM/PRISM/OHC_levels
+python -W ignore::DeprecationWarning zonal_ohc_periods.py --workers 8  # match ncpus above (PBS sets NCPUS=1 on Casper)
+python zonal_toa_fluxes.py --start 2015 --end 2034 --conditions SSP2-4.5 --band-width 5 --workers 8
+python zonal_toa_fluxes.py --start 1995 --end 2014 --conditions Historical --band-width 5 --workers 3
